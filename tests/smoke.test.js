@@ -198,15 +198,55 @@ test('an album can be saved to Up next from the Add sheet, then logged', async (
   await page.fill('#addForm [name=title]', 'first record');
   await page.fill('#addForm [name=year]', '2024');
   await page.click('#addQueue');
-  await page.waitForSelector('.q-card');
+  await page.waitForSelector('.q-open');
   assert.deepEqual(await store(page, (s) => s.getData().toListen.map((x) => [x.artist, x.title, x.year])), [['new band', 'first record', '2024']]);
   assert.equal(await store(page, (s) => s.getData().years['2024']), undefined, 'not logged yet');
   // "I've listened" starts from what was saved and files it under its year.
-  await page.click('.q-card');
+  await page.click('.q-open');
   await page.click('#heardIt');
   await page.click('#addSubmit');
   await page.waitForSelector('button.card[data-open]');
   assert.deepEqual(await store(page, (s) => [s.getData().toListen.length, s.getData().years['2024'].albums.map((a) => a.title)]), [0, ['first record']]);
+  assert.deepEqual(page.errors, []);
+  await ctx.close();
+});
+
+test('Up next lists oldest first without sideways scrolling, and Remove clears an item in place with undo', async () => {
+  const { ctx, page } = await device();
+  await signIn(page, `order${Date.now()}@example.com`, true);
+  await page.click('[data-start="fresh"]');
+  await page.waitForSelector('.hero');
+  // New items go on the front, so the list holds the newest first; same-day items keep that order reversed.
+  await store(page, (s) => {
+    const d = s.getData();
+    d.toListen = Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, artist: `band ${i}`, title: `record ${i}`, added: i < 2 ? '2026-12-03' : `2026-11-${String(29 - i).padStart(2, '0')}` }));
+    s.commit({ delay: 0 });
+  });
+  await page.evaluate(() => { location.hash = '#/up-next'; });
+  await page.waitForSelector('.q-list.page');
+  const titles = () => page.$$eval('.q-row .row-title', (els) => els.map((e) => e.textContent));
+  const order = await titles();
+  assert.equal(order.length, 20);
+  assert.deepEqual(order.slice(0, 2), ['record 19', 'record 18']);
+  assert.deepEqual(order.slice(-2), ['record 1', 'record 0']);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll');
+
+  await page.click('.q-row:has-text("record 5") [data-drop]');
+  assert.equal((await titles()).length, 19);
+  assert.ok(!(await titles()).includes('record 5'));
+  await page.click('.toast-undo');
+  assert.deepEqual(await titles(), order);
+  assert.equal(await store(page, (s) => s.getData().toListen.length), 20);
+
+  // On the year page: the first few, then Show all opens the rest in place.
+  await page.evaluate(() => { location.hash = '#/'; });
+  await page.waitForSelector('.upnext .q-list');
+  assert.equal(await page.locator('.upnext .q-row').count(), 9);
+  await page.click('[data-queue-all]');
+  assert.equal(await page.locator('.upnext .q-row').count(), 20);
+  await page.click('.upnext .q-row:has-text("record 19") [data-drop]');
+  assert.equal(await page.locator('.upnext .q-row').count(), 19);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll');
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });

@@ -283,16 +283,16 @@ select { background: var(--surface); border: 1px solid var(--line); border-radiu
 .upnext-head h2 { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
 .upnext-head h2 span { font-family: var(--sans); font-size: 13px; font-weight: 600; color: var(--muted); background: var(--surface-2); padding: 2px 8px; border-radius: 999px; vertical-align: 3px; margin-left: 4px; }
 .upnext-head .link-btn { text-decoration: none; }
-.upnext-strip { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px; padding: 2px 16px 10px; margin: 0 -16px; scrollbar-width: none; }
-.upnext-strip::-webkit-scrollbar { display: none; }
-.q-card { flex: 0 0 116px; width: 116px; min-width: 0; display: flex; flex-direction: column; gap: 6px; text-align: left; scroll-snap-align: start; }
-.q-card .cover { border-radius: 8px; transition: transform .2s; }
-.q-card .cover-initial { font-size: 32px; }
-.q-card:hover .cover { transform: translateY(-3px); }
-.q-title { font-size: 14px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.q-sub { font-size: 13px; color: var(--muted); margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.q-more { flex: 0 0 116px; aspect-ratio: 1; border-radius: 8px; border: 1px dashed var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; text-decoration: none; font-family: var(--serif); font-size: 26px; font-weight: 600; color: var(--muted); }
-.q-more small { font-family: var(--sans); font-size: 13px; }
+.q-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); column-gap: 28px; }
+.q-list.page { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+.q-row { display: flex; align-items: center; gap: 6px; min-width: 0; border-bottom: 1px solid var(--line); }
+.q-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 4px; text-align: left; border-radius: 10px; transition: background .12s; }
+.q-open:hover { background: var(--bg-2); }
+.q-added { font-size: 12px; color: var(--faint); }
+.btn.quiet { background: transparent; color: var(--muted); }
+.btn.quiet:hover { color: var(--text); background: var(--surface-2); }
+.btn.small svg { width: 15px; height: 15px; }
+.q-show-all { margin-top: 10px; }
 .small-print { margin: -4px 0 0; font-size: 13px; }
 
 /* add sheet modes */
@@ -398,8 +398,14 @@ select { background: var(--surface); border: 1px solid var(--line); border-radiu
   .simple-list .btn.small { padding: 0 10px; }
   .cover.md { width: 96px; }
   .hide-sm { display: none; }
-  .q-card, .q-more { flex-basis: 88px; width: 88px; }
-  .q-card .q-title { font-size: 13px; }
+  .q-row .btn.small { padding: 0 10px; }
+  /* Up next page: the two buttons go under the album so the name has room. */
+  .q-list.page .q-row { flex-wrap: wrap; gap: 0 8px; padding-bottom: 10px; }
+  .q-list.page .q-open { flex-basis: 100%; }
+  .q-list.page .q-row .btn.small { margin-left: 64px; }
+  .q-list.page .q-row .btn.small + .btn.small { margin-left: 0; }
+  /* Year page on a phone: six before "Show all". */
+  .upnext .q-list.cut .q-row:nth-child(n+7) { display: none; }
 }
 
 /* ---------- sign in, first run, account */
@@ -618,7 +624,6 @@ body.signed-out .view-bar { display: none; }
 .lb.unlogged .icon-btn.subtle { margin-left: -4px; }
 
 /* Recommendations from friends */
-.q-from { font-size: 12px; color: var(--accent); margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-note { margin: 4px 0 14px; padding: 10px 14px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 10px 10px 0; font-style: italic; }
 .rec-album { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .rec-album span { display: flex; flex-direction: column; min-width: 0; }
@@ -730,7 +735,6 @@ body.signed-out .view-bar { display: none; }
 .rec-pick .tracklist { width: 100%; max-height: 260px; overflow-y: auto; }
 .song-chip.pick { padding: 4px 11px; background: var(--surface-2); color: var(--text); font-weight: 500; transition: .15s; }
 .song-chip.pick.on { background: var(--accent); color: #fff; font-weight: 600; }
-.q-song { font-size: 12px; color: var(--text); margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-song { display: block; font-size: 13px; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-song { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
 .rec-song span { display: flex; flex-direction: column; min-width: 0; }

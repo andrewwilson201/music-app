@@ -1970,24 +1970,68 @@ const niceDate = (d) => { const ms = Date.parse(d); return Number.isFinite(ms) ?
 const songUrl = (x) => httpsLink(x.songSpotify) || `https://open.spotify.com/search/${encodeURIComponent(`${cleanSong(x.song)} ${x.artist}`)}`;
 const queueSub = (x) => (x.title ? x.artist : 'artist');
 
+// Shown oldest first, in the order things went in. `added` is a day, and new
+// items go on the front of the list, so items from the same day are reversed.
+function queueInOrder() {
+  return (data.toListen || []).map((x, i) => [x, i])
+    .sort(([a, i], [b, j]) => (a.added || '').localeCompare(b.added || '') || j - i)
+    .map(([x]) => x);
+}
+
+// One item as a row: tap it to open, or clear it in place with Remove (undo in the toast).
+// The Up next page also has Listened, which logs it.
+function queueRow(x, page) {
+  const id = esc(x.id);
+  const who = x.from ? `from ${esc(x.from)}` : x.tag ? esc(x.tag) : '';
+  return `<div class="q-row">
+    <button class="q-open" data-queue="${id}">
+      ${coverHtml(x, 'sm')}
+      <span class="row-meta">
+        <span class="row-title">${esc(queueName(x))}</span>
+        <span class="row-artist">${x.title ? esc(x.artist) : '<i>artist</i>'}${who ? ` · ${who}` : ''}</span>
+        ${x.song ? `<span class="row-song">♪ ${esc(x.song)}</span>` : ''}
+        ${x.added ? `<span class="q-added">added ${esc(niceDate(x.added))}</span>` : ''}
+      </span>
+    </button>
+    ${page ? `<button class="btn small" data-heard="${id}" title="Log it as listened">${ICON.check}<span>Listened</span></button>` : ''}
+    <button class="btn small quiet" data-drop="${id}" title="Take it off Up next">${ICON.close}<span>Remove</span></button>
+  </div>`;
+}
+
+// On the year pages: a wrapping list, no sideways scrolling. A long queue
+// shows the first few with "Show all" to open the rest in place.
+const QUEUE_PEEK = 9;
 function upNextHtml() {
-  const items = data.toListen;
+  const items = queueInOrder();
+  const cut = !ui.queueAll && items.length > QUEUE_PEEK + 3;
   return `<section class="upnext">
     <div class="upnext-head">
       <h2>Up next <span>${items.length}</span></h2>
-      <a class="link-btn" href="#/up-next">See all</a>
+      <a class="link-btn" href="#/up-next">Open Up next</a>
     </div>
-    ${items.length ? `<div class="upnext-strip">${items.slice(0, 15).map((x) => `
-      <button class="q-card" data-queue="${esc(x.id)}">
-        ${coverHtml(x)}
-        <span class="q-title">${esc(queueName(x))}</span>
-        <span class="q-sub">${esc(queueSub(x))}</span>
-        ${x.song ? `<span class="q-song">♪ ${esc(x.song)}</span>` : ''}
-        ${x.from ? `<span class="q-from">from ${esc(x.from)}</span>` : x.tag ? `<span class="q-from">${esc(x.tag)}</span>` : ''}
-      </button>`).join('')}
-      ${items.length > 15 ? `<a class="q-more" href="#/up-next">+${items.length - 15}<small>more</small></a>` : ''}
-    </div>` : ''}
+    ${items.length ? `<div class="q-list${cut ? ' cut' : ''}">${(cut ? items.slice(0, QUEUE_PEEK) : items).map((x) => queueRow(x)).join('')}</div>
+      ${cut ? `<button type="button" class="link-btn q-show-all" data-queue-all>Show all ${items.length}</button>` : ''}` : ''}
   </section>`;
+}
+
+// Redraw just the Up next list after a change, so the page doesn't jump.
+function refreshQueue() {
+  if (route()[0] === 'up-next' || route()[0] === 'to-listen') return renderUpNext();
+  const sec = $('.upnext');
+  if (!sec) return render();
+  if (!data.toListen.length) return sec.remove();
+  sec.outerHTML = upNextHtml();
+  watchCovers();
+}
+
+function dropFromQueue(id) {
+  const at = data.toListen.findIndex((x) => x.id === id);
+  if (at < 0) return;
+  const item = data.toListen[at];
+  data.toListen.splice(at, 1);
+  store.commit();
+  refreshQueue();
+  toast(`Removed ${queueName(item)}`, '', () => { putBack(data.toListen, item, at, (x) => x.id); store.commit(); refreshQueue(); });
 }
 
 // Albums queued from the library (a re-listen) point back at the album with
@@ -2068,37 +2112,21 @@ function openQueueItem(id) {
 }
 
 function renderUpNext() {
+  const items = queueInOrder();
   app.innerHTML = `
     <section class="hero"><div><p class="eyebrow">to listen</p><h1>up next</h1>
-      <p class="hero-stats"><b>${data.toListen.length}</b> waiting to be heard</p></div></section>
-    ${data.toListen.length ? `<div class="rows">${data.toListen.map((x) => `
-      <div class="row-item">
-        <button class="row-open" data-queue="${esc(x.id)}">
-          ${coverHtml(x, 'sm')}
-          <span class="row-meta"><span class="row-title">${esc(queueName(x))}</span><span class="row-artist">${x.title ? esc(x.artist) : '<i>artist</i>'}${x.from ? ` · from ${esc(x.from)}` : x.tag ? ` · ${esc(x.tag)}` : ''}</span>${x.song ? `<span class="row-song">♪ ${esc(x.song)}</span>` : ''}</span>
-        </button>
-        <button class="btn small" data-heard="${esc(x.id)}" title="Log it as listened">${ICON.check}<span> Listened</span></button>
-        <button class="icon-btn subtle hide-sm" data-drop="${esc(x.id)}" title="Remove from Up next" aria-label="Remove from Up next">${ICON.close}</button>
-      </div>`).join('')}</div>`
+      <p class="hero-stats"><b>${items.length}</b> waiting to be heard · oldest first</p></div></section>
+    ${items.length ? `<div class="q-list page">${items.map((x) => queueRow(x, true)).join('')}</div>`
       : '<div class="empty"><h2>Nothing queued</h2><p>Open any album in your library and tap Add to Up next.</p></div>'}`;
   watchCovers();
-  app.querySelector('.rows')?.addEventListener('click', (e) => {
-    const drop = e.target.closest('[data-drop]');
+  app.querySelector('.q-list')?.addEventListener('click', (e) => {
     const heard = e.target.closest('[data-heard]');
-    if (drop) {
-      const at = data.toListen.findIndex((x) => x.id === drop.dataset.drop);
-      const item = data.toListen[at];
-      data.toListen = data.toListen.filter((x) => x.id !== drop.dataset.drop);
-      store.commit();
-      renderUpNext();
-      toast('Removed from Up next', '', () => { putBack(data.toListen, item, at, (x) => x.id); store.commit(); render(); });
-    }
-    if (heard) {
-      const item = data.toListen.find((x) => x.id === heard.dataset.heard);
-      if (queuedAlbum(item)) { tickOff(item.id); renderUpNext(); return; }
-      if ((item.from || item.tag || item.year || item.spotify) && item.title) addAlbum({ prefill: item, fromQueue: item.id, year: String(new Date().getFullYear()) });
-      else addAlbum({ query: `${item.artist} ${item.title}`.trim(), fromQueue: item.id, year: String(new Date().getFullYear()) });
-    }
+    if (!heard) return;
+    const item = data.toListen.find((x) => x.id === heard.dataset.heard);
+    if (!item) return;
+    if (queuedAlbum(item)) { tickOff(item.id); renderUpNext(); return; }
+    if ((item.from || item.tag || item.year || item.spotify) && item.title) addAlbum({ prefill: item, fromQueue: item.id, year: String(new Date().getFullYear()) });
+    else addAlbum({ query: `${item.artist} ${item.title}`.trim(), fromQueue: item.id, year: String(new Date().getFullYear()) });
   });
 }
 
@@ -3427,6 +3455,9 @@ document.addEventListener('click', (e) => {
   if (add) addAlbum({ year: add.dataset.add });
   const q = e.target.closest('[data-queue]');
   if (q) openQueueItem(q.dataset.queue);
+  const drop = e.target.closest('[data-drop]');
+  if (drop && !ro()) dropFromQueue(drop.dataset.drop);
+  if (e.target.closest('[data-queue-all]')) { ui.queueAll = true; refreshQueue(); }
   if (e.target.closest('[data-view-own]')) showOwn();
   if (e.target.closest('[data-pick-for-me]') && !ro()) openPicker();
 });
