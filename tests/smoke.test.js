@@ -198,11 +198,11 @@ test('an album can be saved to Up next from the Add sheet, then logged', async (
   await page.fill('#addForm [name=title]', 'first record');
   await page.fill('#addForm [name=year]', '2024');
   await page.click('#addQueue');
-  await page.waitForSelector('.q-open');
+  await page.waitForSelector('.q-hit');
   assert.deepEqual(await store(page, (s) => s.getData().toListen.map((x) => [x.artist, x.title, x.year])), [['new band', 'first record', '2024']]);
   assert.equal(await store(page, (s) => s.getData().years['2024']), undefined, 'not logged yet');
   // "I've listened" starts from what was saved and files it under its year.
-  await page.click('.q-open');
+  await page.click('.q-hit');
   await page.click('#heardIt');
   await page.click('#addSubmit');
   await page.waitForSelector('button.card[data-open]');
@@ -211,7 +211,7 @@ test('an album can be saved to Up next from the Add sheet, then logged', async (
   await ctx.close();
 });
 
-test('Up next lists oldest first without sideways scrolling, and Remove clears an item in place with undo', async () => {
+test('Up next lists oldest first without sideways scrolling, and Remove or × clears an item in place with undo', async () => {
   const { ctx, page } = await device();
   await signIn(page, `order${Date.now()}@example.com`, true);
   await page.click('[data-start="fresh"]');
@@ -238,14 +238,15 @@ test('Up next lists oldest first without sideways scrolling, and Remove clears a
   assert.deepEqual(await titles(), order);
   assert.equal(await store(page, (s) => s.getData().toListen.length), 20);
 
-  // On the year page: the first few, then Show all opens the rest in place.
+  // On the year page: every item as a small cover, oldest first, and the × clears it in place.
   await page.evaluate(() => { location.hash = '#/'; });
-  await page.waitForSelector('.upnext .q-list');
-  assert.equal(await page.locator('.upnext .q-row').count(), 9);
-  await page.click('[data-queue-all]');
-  assert.equal(await page.locator('.upnext .q-row').count(), 20);
-  await page.click('.upnext .q-row:has-text("record 19") [data-drop]');
-  assert.equal(await page.locator('.upnext .q-row').count(), 19);
+  await page.waitForSelector('.upnext .q-covers');
+  assert.equal(await page.locator('.upnext .q-cover').count(), 20);
+  assert.match(await page.getAttribute('.upnext .q-hit >> nth=0', 'title'), /^record 19/);
+  await page.click('.upnext .q-x[data-drop="q19"]');
+  assert.equal(await page.locator('.upnext .q-cover').count(), 19);
+  await page.click('.toast-undo');
+  await page.waitForSelector('.upnext .q-x[data-drop="q19"]');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scroll');
   assert.deepEqual(page.errors, []);
   await ctx.close();

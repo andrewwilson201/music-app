@@ -1998,19 +1998,22 @@ function queueRow(x, page) {
   </div>`;
 }
 
-// On the year pages: a wrapping list, no sideways scrolling. A long queue
-// shows the first few with "Show all" to open the rest in place.
-const QUEUE_PEEK = 9;
+// On the year pages: small covers that wrap, so the whole queue shows at once
+// with no sideways scrolling. Tap a cover to open it; the × clears it in place.
 function upNextHtml() {
   const items = queueInOrder();
-  const cut = !ui.queueAll && items.length > QUEUE_PEEK + 3;
   return `<section class="upnext">
     <div class="upnext-head">
       <h2>Up next <span>${items.length}</span></h2>
-      <a class="link-btn" href="#/up-next">Open Up next</a>
+      <a class="link-btn" href="#/up-next">See all</a>
     </div>
-    ${items.length ? `<div class="q-list${cut ? ' cut' : ''}">${(cut ? items.slice(0, QUEUE_PEEK) : items).map((x) => queueRow(x)).join('')}</div>
-      ${cut ? `<button type="button" class="link-btn q-show-all" data-queue-all>Show all ${items.length}</button>` : ''}` : ''}
+    ${items.length ? `<div class="q-covers">${items.map((x) => {
+      const name = `${queueName(x)}${x.title ? ` · ${x.artist}` : ''}${x.from ? ` · from ${x.from}` : x.tag ? ` · ${x.tag}` : ''}`;
+      return `<div class="q-cover">
+        <button type="button" class="q-hit" data-queue="${esc(x.id)}" title="${esc(name)}" aria-label="${esc(name)}">${coverHtml(x)}</button>
+        <button type="button" class="q-x" data-drop="${esc(x.id)}" title="Remove from Up next" aria-label="Remove ${esc(queueName(x))} from Up next">${ICON.close}</button>
+      </div>`;
+    }).join('')}</div>` : ''}
   </section>`;
 }
 
@@ -3457,7 +3460,6 @@ document.addEventListener('click', (e) => {
   if (q) openQueueItem(q.dataset.queue);
   const drop = e.target.closest('[data-drop]');
   if (drop && !ro()) dropFromQueue(drop.dataset.drop);
-  if (e.target.closest('[data-queue-all]')) { ui.queueAll = true; refreshQueue(); }
   if (e.target.closest('[data-view-own]')) showOwn();
   if (e.target.closest('[data-pick-for-me]') && !ro()) openPicker();
 });
