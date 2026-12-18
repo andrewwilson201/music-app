@@ -260,6 +260,29 @@ function bestMatch(album, results) {
   return best && bestScore >= 0.7 ? best : null;
 }
 
+// iTunes's search sometimes leaves a new album out entirely (Fontaines D.C.'s
+// Dopamine Chamber, December 2026), and an artist-name search mostly returns
+// singles and unrelated classical records. Looking up the artist's own albums
+// by their iTunes id finds it anyway.
+async function itunesArtistAlbums(album) {
+  const json = await jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(album.artist.trim())}&media=music&entity=musicArtist&limit=5`);
+  const artist = (json.results || []).find((r) => r.artistId && sim(album.artist, r.artistName) >= 0.8);
+  if (!artist) return [];
+  const lookup = await jsonp(`https://itunes.apple.com/lookup?id=${artist.artistId}&entity=album&limit=200`);
+  return (lookup.results || []).filter((r) => r.wrapperType === 'collection').map(itunesAlbum);
+}
+
+// The iTunes album for a stored album, or null: searches as searchTerms says,
+// then the artist's own albums.
+async function findItunes(album) {
+  for (const term of searchTerms(album)) {
+    const hit = bestMatch(album, await searchItunes(term, term === album.artist ? 50 : 15));
+    if (hit) return hit;
+  }
+  if (!album.artist?.trim() || !album.title) return null;
+  return bestMatch(album, await itunesArtistAlbums(album));
+}
+
 function searchTerms(album) {
   const terms = [`${album.artist} ${album.title || ''}`.trim()];
   if (album.title && album.title.length > 3) terms.push(album.title);
@@ -271,19 +294,16 @@ function searchTerms(album) {
 // then iTunes; for each it searches "artist album", then the album name alone,
 // then the artist alone.
 export async function findRelease(album) {
-  const sources = [];
-  if (spotify.connected()) sources.push((term, n) => spotify.searchAlbums(term, n));
-  sources.push(searchItunes);
-  for (const search of sources) {
+  if (spotify.connected()) {
     for (const term of searchTerms(album)) {
       let results;
-      try { results = await search(term, term === album.artist ? 50 : 15); }
-      catch (e) { if (search === searchItunes || e.message === 'rate limited') throw e; break; }
+      try { results = await spotify.searchAlbums(term, term === album.artist ? 50 : 15); }
+      catch (e) { if (e.message === 'rate limited') throw e; break; }
       const hit = bestMatch(album, results);
       if (hit) return hit;
     }
   }
-  return null;
+  return findItunes(album);
 }
 
 // { art, spotify } for a stored album (empty strings when not found).
@@ -368,9 +388,8 @@ async function loadTracklist(album) {
     } catch (e) { failed = e; }
   }
   try {
-    for (const term of searchTerms(album)) {
-      const hit = bestMatch(album, await searchItunes(term, term === album.artist ? 50 : 15));
-      if (!hit?.id) continue;
+    const hit = await findItunes(album);
+    if (hit?.id) {
       const json = await jsonp(`https://itunes.apple.com/lookup?id=${hit.id}&entity=song&limit=200`);
       const list = (json.results || []).filter((r) => r.wrapperType === 'track' && r.trackName)
         .map((r) => ({ name: r.trackName, disc: r.discNumber || 1, no: r.trackNumber, ms: r.trackTimeMillis }))
