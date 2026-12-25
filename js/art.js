@@ -329,6 +329,7 @@ const stripSong = (t) => t
   .trim();
 
 function trackScore(album, song, t) {
+  if (!t.playable) return 0;
   const as = sim(album.artist, t.artist);
   if (as < 0.6) return 0;
   const ns = Math.max(sim(song, t.name), sim(stripSong(song), stripSong(t.name)));

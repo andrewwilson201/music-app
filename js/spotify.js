@@ -202,13 +202,17 @@ export async function albumTracks(id) {
   return out;
 }
 
+// Searches the user's own country's catalogue (market=from_token), so the
+// track we pick is a copy they can play. Without it Spotify can hand back a
+// release from another country, which is hidden in their playlist.
 export async function searchTracks(q, limit = 10) {
-  const json = await api(`/search?type=track&limit=${Math.min(limit, 10)}&q=${encodeURIComponent(q)}`);
+  const json = await api(`/search?type=track&market=from_token&limit=${Math.min(limit, 10)}&q=${encodeURIComponent(q)}`);
   return (json.tracks?.items || []).filter(Boolean).map((t) => ({
     uri: t.uri,
     name: t.name,
     artist: (t.artists || []).map((x) => x.name).join(', '),
     album: t.album?.name || '',
+    playable: t.is_playable !== false,
   }));
 }
 
