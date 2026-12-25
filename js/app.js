@@ -819,12 +819,12 @@ function renderFavourites(year) {
     watchCovers();
     return;
   }
-  const canPlaylist = spotify.configured() && favs.some((f) => bestSongs(f.song).length);
+  const canPlaylist = spotify.configured() && playlistSongs(year).length > 0;
   body.innerHTML = `
     <div class="fav-head">
       <p class="muted">${favs.length ? 'Drag to reorder' : ''}</p>
       <div class="fav-actions">
-        ${canPlaylist ? `<button class="btn small" id="makePlaylist" title="Put every best song from these albums into a Spotify playlist">${ICON.spotify} Make playlist</button>` : ''}
+        ${canPlaylist ? `<button class="btn small" id="makePlaylist" title="Put every best song from this year into a Spotify playlist, favourites first">${ICON.spotify} Make playlist</button>` : ''}
         <button class="btn small" id="addFav">${ICON.plus} Add</button>
       </div>
     </div>
@@ -887,9 +887,25 @@ function favRowHtml(album, fav, i) {
 
 // ------------------------------------------------------------------ playlists
 
-// Finds every best song from a year's favourites on Spotify and puts them, in
-// favourites order, into a "YYYY Favourite Songs" playlist in the user's own
-// account. Running it again updates the same playlist.
+// Every best song logged for a year: favourites first, in favourites order,
+// then best songs on the year's other albums, in the order they were logged.
+// [{ album, song }]
+function playlistSongs(year) {
+  const y = data.years[year];
+  if (!y) return [];
+  const byId = Object.fromEntries(y.albums.map((a) => [a.id, a]));
+  const favs = y.favourites.filter((f) => byId[f.albumId]);
+  const favIds = new Set(favs.map((f) => f.albumId));
+  return [
+    ...favs.flatMap((f) => bestSongs(f.song).map((song) => ({ album: byId[f.albumId], song }))),
+    ...y.albums.filter((a) => !favIds.has(a.id))
+      .flatMap((a) => bestSongs((a.songs || []).join('; ')).map((song) => ({ album: a, song }))),
+  ];
+}
+
+// Finds every best song from a year on Spotify and puts them, favourites
+// first, into a "YYYY Favourite Songs" playlist in the user's own account.
+// Running it again updates the same playlist.
 async function makePlaylist(year) {
   if (!spotify.hasScopes(spotify.PLAYLIST_SCOPES)) {
     const m = openModal(`
@@ -905,7 +921,7 @@ async function makePlaylist(year) {
   const y = data.years[year];
   const byId = Object.fromEntries(y.albums.map((a) => [a.id, a]));
   const favs = y.favourites.filter((f) => byId[f.albumId]);
-  const wanted = favs.flatMap((f) => bestSongs(f.song).map((song) => ({ album: byId[f.albumId], song })));
+  const wanted = playlistSongs(year);
   const noSong = favs.filter((f) => !bestSongs(f.song).length).map((f) => byId[f.albumId]);
   const name = `${year} Favourite Songs`;
 
@@ -934,7 +950,7 @@ async function makePlaylist(year) {
     const missed = wanted.filter((_, i) => !found[i]);
     if (!uris.length) throw new Error('None of the best songs could be found on Spotify.');
     status.textContent = 'Saving the playlist…';
-    const description = `The best song from each of my favourite albums of ${year}, in order. Made with Music Library.`;
+    const description = `My best songs of ${year}, favourite albums first. Made with Music Library.`;
     const { url, created } = await spotify.upsertPlaylist(name, description, uris);
     if (cancelled) return;
     $('.playlist-progress', m).remove();
