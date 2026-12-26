@@ -503,6 +503,10 @@ body.signed-out .view-bar { display: none; }
 /* Spotify playlist of a year's best songs */
 .fav-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .fav-actions .btn svg.fill { fill: var(--spotify); }
+.playlist-kinds { display: grid; gap: 10px; margin-top: 4px; }
+.playlist-kind { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: inherit; font: inherit; cursor: pointer; }
+.playlist-kind:hover, .playlist-kind:focus-visible { border-color: var(--spotify); }
+.playlist-kind span { color: var(--muted); font-size: .9em; }
 .playlist-progress { display: flex; align-items: center; gap: 12px; color: var(--muted); padding: 8px 0 4px; }
 .playlist-done { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-weight: 600; }
 .playlist-done svg { width: 22px; height: 22px; flex: none; stroke: var(--spotify); fill: none; stroke-width: 2.4; }
