@@ -38,7 +38,9 @@ export const connected = () => configured() && !!tokens?.refresh_token;
 
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-export const PLAYLIST_SCOPES = ['playlist-modify-private', 'playlist-modify-public', 'playlist-read-private'];
+// user-read-private lets song search use the user's own country
+// (market=from_token): without it Spotify answers "Insufficient client scope".
+export const PLAYLIST_SCOPES = ['playlist-modify-private', 'playlist-modify-public', 'playlist-read-private', 'user-read-private'];
 const granted = () => new Set((tokens?.scope || '').split(' ').filter(Boolean));
 export const hasScopes = (scopes) => connected() && scopes.every((s) => granted().has(s));
 
@@ -47,7 +49,9 @@ export const hasScopes = (scopes) => connected() && scopes.every((s) => granted(
 // `separate` asks for a sign-in whose tokens are handed back to the caller
 // instead of replacing this browser's own (used to give listening tracking
 // its own refresh token, so the two never trip over each other).
-export async function login({ scopes = [], then = '', separate = false } = {}) {
+// `fresh` makes Spotify show its permission screen again even if the user
+// already said yes, for when a token turns out not to have what it should.
+export async function login({ scopes = [], then = '', separate = false, fresh = false } = {}) {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   ls(VERIFIER_KEY, JSON.stringify({ verifier, hash: location.hash, then, separate }));
@@ -60,6 +64,7 @@ export async function login({ scopes = [], then = '', separate = false } = {}) {
     code_challenge: challenge,
   });
   if (scope) params.set('scope', scope);
+  if (fresh) params.set('show_dialog', 'true');
   location.href = `https://accounts.spotify.com/authorize?${params}`;
 }
 
@@ -205,8 +210,17 @@ export async function albumTracks(id) {
 // Searches the user's own country's catalogue (market=from_token), so the
 // track we pick is a copy they can play. Without it Spotify can hand back a
 // release from another country, which is hidden in their playlist.
+// from_token needs the user-read-private scope: a login from before that was
+// asked for gets a 403, so search without a market rather than fail.
+let marketOk = true;
 export async function searchTracks(q, limit = 10) {
-  const json = await api(`/search?type=track&market=from_token&limit=${Math.min(limit, 10)}&q=${encodeURIComponent(q)}`);
+  const path = (market) => `/search?type=track${market ? '&market=from_token' : ''}&limit=${Math.min(limit, 10)}&q=${encodeURIComponent(q)}`;
+  let json;
+  if (marketOk && granted().has('user-read-private')) {
+    try { json = await api(path(true)); }
+    catch (e) { if (e.status !== 403) throw e; marketOk = false; }
+  }
+  if (!json) json = await api(path(false));
   return (json.tracks?.items || []).filter(Boolean).map((t) => ({
     uri: t.uri,
     name: t.name,

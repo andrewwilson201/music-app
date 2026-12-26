@@ -1000,7 +1000,7 @@ async function makePlaylist(year, mode) {
         ? `<button type="button" class="btn spotify" id="plRetry">${ICON.spotify} Log in to Spotify again</button>`
         : `<button type="button" class="btn" id="plRetry">Try again</button>`}</div>`;
     $('#plRetry', m).addEventListener('click', () => {
-      if (needsLogin) spotify.login({ scopes: spotify.PLAYLIST_SCOPES, then: `playlist:${year}:${mode}` });
+      if (needsLogin) spotify.login({ scopes: spotify.PLAYLIST_SCOPES, then: `playlist:${year}:${mode}`, fresh: true });
       else { closeModal(m, true); makePlaylist(year, mode); }
     });
   }
