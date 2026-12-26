@@ -108,6 +108,17 @@ test('the main screens open, and undo puts things back', async () => {
   await page.goto(`${base}#/up-next`);
   await page.waitForSelector('[data-queue="q1"]');
 
+  // Make playlist asks whether to take best songs from every album, once an
+  // album that isn't a favourite has some.
+  await store(page, (s) => { s.getData().years['2025'].albums.push({ id: 'b4', artist: 'late bloom', title: 'not a favourite', songs: ['bud', 'stem'] }); s.commit(); });
+  await page.goto(`${base}#/year/2025`);
+  await page.goto(`${base}#/year/2025/favourites`);
+  await page.click('#makePlaylist');
+  await page.waitForSelector('.playlist-kind[data-kind="all"]');
+  assert.match(await page.textContent('[data-kind="favs"]'), /2 songs/);
+  assert.match(await page.textContent('[data-kind="all"]'), /4 songs.*2025 Best Songs/);
+  if (process.env.SHOT) await page.waitForTimeout(800), await page.screenshot({ path: process.env.SHOT });
+
   assert.deepEqual(page.errors, []);
   await ctx.close();
 });
